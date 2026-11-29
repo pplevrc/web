@@ -1,6 +1,7 @@
-import { USE_CACHE, USE_MOCK } from "@lib/utils/env";
+import { USE_CACHE, USE_CMS_CLIENT, USE_MOCK } from "@lib/utils/env";
 import type { Loader } from "astro/loaders";
 import { getMockGuidelines } from "./__mock__";
+import { fetchGuidelinesFromCmsClient } from "./internals/cms-client";
 import {
   fetchGuidelinesSince,
   hasNewGuidelinesSince,
@@ -34,6 +35,31 @@ export function guidelineLoader(): Loader {
           });
           store.set({ id, data, digest });
         }
+      },
+    };
+  }
+
+  if (USE_CMS_CLIENT) {
+    return {
+      name: "guidelines-cms-client",
+      schema: guidelineSchema,
+      // 公開中のガイドラインを毎回すべて取得し, ストアを置き換える. CMS 側で削除・非公開化されたものも反映される.
+      load: async ({ store, parseData, generateDigest, logger }) => {
+        const guidelines = await fetchGuidelinesFromCmsClient();
+        store.clear();
+        for (const guideline of guidelines) {
+          const id = guideline.title;
+          const data = await parseData({
+            id,
+            data: { ...guideline, id },
+          });
+          const digest = generateDigest({
+            update: guideline.updatedAt,
+            create: guideline.publishedAt,
+          });
+          store.set({ id, data, digest });
+        }
+        logger.info(`Loaded ${guidelines.length} guidelines from cms-client`);
       },
     };
   }

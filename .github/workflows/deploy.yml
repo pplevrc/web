@@ -20,13 +20,16 @@ on:
 
   # CMSからの更新通知
   repository_dispatch:
-    types: [update]
+    # update: 現行の CMS からの通知 / cms-content-changed: EmDash (cms-server の build-trigger) からの通知
+    types: [update, cms-content-changed]
 
 # GitHub Pagesへの書き込み権限を設定
 permissions:
   contents: read
   pages: write
   id-token: write
+  # @pplevrc/cms-client (GitHub Packages) の install に使う
+  packages: read
 
 # 同時実行制御：デプロイ中は新しいデプロイを実行せず、古い実行をキャンセル
 concurrency:
@@ -76,6 +79,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: CMS_STACK_20250923
     needs: notify_start
+    env:
+      # @pplevrc/cms-client を GitHub Packages から install するためのトークン (.yarnrc.yml が読む)
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       # リポジトリのコードをチェックアウト
       - name: 📁 コードをチェックアウト
@@ -105,6 +111,9 @@ jobs:
           SITE_IS_PUBLIC: ${{ vars.SITE_IS_PUBLIC }}
           CONTENTS_API_KEY: ${{ secrets.CONTENTS_API_KEY }}
           CONTENTS_SERVICE_ID: ${{ secrets.CONTENTS_SERVICE_ID }}
+          # 設定されている場合、コンテンツは cms-client 経由で EmDash から取得する
+          CMS_PUBLIC_URL: ${{ vars.CMS_PUBLIC_URL }}
+          CMS_READ_TOKEN: ${{ secrets.CMS_READ_TOKEN }}
           FETCH_CONTENT_FORCE: ${{ github.event.inputs.clear_cache == 'true' && 'true' || 'false' }}
 
       # GitHub Pages用にビルド結果をアップロード

@@ -34,3 +34,17 @@ export const CONTENTS_API_KEY = process.env.CONTENTS_API_KEY;
  * CONTENTS のサービス ID
  */
 export const CONTENTS_SERVICE_ID = process.env.CONTENTS_SERVICE_ID;
+
+/**
+ * EmDash (cms-client) の接続先。
+ *
+ * 設定されている場合、コンテンツは cms-client 経由で EmDash から取得する。
+ * 設定されていない場合は、従来どおり CONTENTS_SERVICE_ID / CONTENTS_API_KEY の CMS から取得する。
+ * 読み取り用トークンは cms-client が環境変数 CMS_READ_TOKEN から直接読む。
+ */
+export const CMS_PUBLIC_URL = process.env.CMS_PUBLIC_URL || undefined;
+
+/**
+ * コンテンツを cms-client 経由で取得するかどうか?
+ */
+export const USE_CMS_CLIENT = CMS_PUBLIC_URL !== undefined;

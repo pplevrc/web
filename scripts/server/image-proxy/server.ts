@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { fetchImage } from "@pplevrc/cms-client/v1";
 import type { AstroIntegrationLogger } from "astro";
 import { bypass, HttpResponse, type HttpResponseResolver, http } from "msw";
 import { type SetupServerApi, setupServer } from "msw/node";
@@ -253,6 +254,47 @@ async function createHandleRequest(
 }
 
 /**
+ * CMS が配信する画像を, cms-client の `fetchImage` で取得して返すハンドラを作る.
+ *
+ * Astro は画像の最適化のために画像 URL を認証なしで取得する. CMS は認証の無い取得を拒否するため,
+ * この origin への取得を cms-client に肩代わりさせる. 認証の方式は cms-client の内部に閉じる.
+ *
+ * cms-client 自身の要求もこのサーバーを通る. 認証情報を持つ要求は cms-client からのものなので,
+ * 扱わずに素通しする.
+ * @param logger
+ * @returns
+ */
+function createCmsImageHandler(
+  logger: AstroIntegrationLogger,
+): HttpResponseResolver {
+  return async ({ request }) => {
+    if (request.headers.has("authorization")) {
+      return;
+    }
+
+    try {
+      const image = await fetchImage(request.url);
+      if (!image) {
+        return new HttpResponse("Not found", { status: 404 });
+      }
+      return new HttpResponse(Buffer.from(image.bytes), {
+        status: 200,
+        headers: patchHeaders(
+          { "content-type": image.contentType },
+          request.url,
+        ),
+      });
+    } catch (error) {
+      logError(error, logger);
+      return new HttpResponse("Failed to fetch the image from the CMS", {
+        status: 502,
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
+  };
+}
+
+/**
  * 画像レスポンスにパッチするために MSW のサーバーを作成し, Astro のビルド中のリクエストをインターセプトする
  * @param option
  * @param loggerr
@@ -262,9 +304,14 @@ export async function createImageProxyServer(
   option: FixedImageProxyOptions,
   logger: AstroIntegrationLogger,
 ): Promise<SetupServerApi> {
-  const server = setupServer(
+  const handlers = [
+    // CMS の画像は, 汎用のハンドラより先に扱う
+    ...(option.cmsOrigin
+      ? [http.get(`${option.cmsOrigin}/*`, createCmsImageHandler(logger))]
+      : []),
     http.get("https://*", await createHandleRequest(option, logger)),
-  );
+  ];
+  const server = setupServer(...handlers);
 
   server.events.on("unhandledException", (error) => {
     logger.error(`Unhandled exception: ${error}`);

@@ -24,6 +24,28 @@ const SITE_BASE = process.env["SITE_BASE"] ?? "";
 const USE_MOCK = process.env["MOCK"] === "true";
 
 /**
+ * cms-client の接続先. 設定されている場合, コンテンツと画像は cms-client 経由で取得する.
+ */
+const CMS_PUBLIC_URL = process.env["CMS_PUBLIC_URL"] || undefined;
+
+/**
+ * CMS が配信する画像の origin. Astro が画像を最適化できるよう, 取得を許可する.
+ */
+const cmsImagePattern = (() => {
+  if (!CMS_PUBLIC_URL) {
+    return [];
+  }
+  const { protocol, hostname, port } = new URL(CMS_PUBLIC_URL);
+  return [
+    {
+      protocol: protocol.replace(/:$/, ""),
+      hostname,
+      ...(port ? { port } : {}),
+    },
+  ];
+})();
+
+/**
  * 文字数分 * で埋める
  */
 function mask(value: string): string {
@@ -40,6 +62,8 @@ console.log("Environments", {
   SITE_IS_PUBLIC: process.env["SITE_IS_PUBLIC"] === "true",
   CONTENTS_API_KEY: mask(process.env["CONTENTS_API_KEY"] ?? ""),
   CONTENTS_SERVICE_ID: mask(process.env["CONTENTS_SERVICE_ID"] ?? ""),
+  CMS_PUBLIC_URL: mask(CMS_PUBLIC_URL ?? ""),
+  CMS_READ_TOKEN: mask(process.env["CMS_READ_TOKEN"] ?? ""),
 });
 
 /**
@@ -77,11 +101,16 @@ export default defineConfig(
     site: `https://${SITE_DOMAIN}`,
     base: SITE_BASE,
     publicDir: USE_MOCK ? "public-mock" : "public",
-    integrations: [imageProxy()],
+    integrations: [
+      imageProxy({
+        cmsOrigin: CMS_PUBLIC_URL ? new URL(CMS_PUBLIC_URL).origin : undefined,
+      }),
+    ],
     image: {
       service: {
         entrypoint: "./src/lib/services/custom-sharp.ts",
       },
+      remotePatterns: cmsImagePattern,
     },
 
     vite: {

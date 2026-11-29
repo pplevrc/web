@@ -12,6 +12,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# @pplevrc/cms-client (GitHub Packages) の install に packages: read が要る
+permissions:
+  contents: read
+  packages: read
+
+# @pplevrc/cms-client を GitHub Packages から install するためのトークン (.yarnrc.yml が読む)
+env:
+  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 jobs:
   setup:
     name: 📦 依存関係セットアップ
