@@ -1,6 +1,7 @@
-import { USE_CACHE, USE_MOCK } from "@lib/utils/env";
+import { USE_CACHE, USE_CMS_CLIENT, USE_MOCK } from "@lib/utils/env";
 import type { Loader } from "astro/loaders";
 import { createMockCasts } from "./__mock__";
+import { fetchCastsFromCmsClient } from "./internals/cms-client";
 import { fetchCastsSince, hasNewCastsSince } from "./internals/remote";
 import { castSchema } from "./types";
 
@@ -23,6 +24,31 @@ export function castLoader(): Loader {
           });
           store.set({ id, data, digest });
         }
+      },
+    };
+  }
+
+  if (USE_CMS_CLIENT) {
+    return {
+      name: "casts-cms-client",
+      schema: castSchema,
+      // 公開中のキャストを毎回すべて取得し, ストアを置き換える. CMS 側で削除・非公開化されたキャストも反映される.
+      load: async ({ store, parseData, generateDigest, logger }) => {
+        const casts = await fetchCastsFromCmsClient();
+        store.clear();
+        for (const cast of casts) {
+          const id = cast.profile.nickname;
+          const data = await parseData({
+            id,
+            data: cast as unknown as Record<string, unknown>,
+          });
+          const digest = generateDigest({
+            update: cast.updatedAt,
+            create: cast.createdAt,
+          });
+          store.set({ id, data, digest });
+        }
+        logger.info(`Loaded ${casts.length} casts from cms-client`);
       },
     };
   }

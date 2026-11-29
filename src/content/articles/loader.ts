@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { USE_CACHE, USE_MOCK } from "@lib/utils/env";
+import { USE_CACHE, USE_CMS_CLIENT, USE_MOCK } from "@lib/utils/env";
 import type { Loader } from "astro/loaders";
 import { getMockArticles } from "./__mock__";
+import { fetchArticlesFromCmsClient } from "./internals/cms-client";
 import { fetchArticlesSince, hasNewArticlesSince } from "./internals/remote";
 import { type Article, articleSchema } from "./types";
 
@@ -31,6 +32,31 @@ export function articleLoader(): Loader {
 
           store.set({ id, data, digest });
         }
+      },
+    };
+  }
+
+  if (USE_CMS_CLIENT) {
+    return {
+      name: "articles-cms-client",
+      schema: articleSchema,
+      // 公開中の記事を毎回すべて取得し, ストアを置き換える. CMS 側で削除・非公開化された記事も反映される.
+      load: async ({ store, parseData, generateDigest, logger }) => {
+        const articles = await fetchArticlesFromCmsClient();
+        store.clear();
+        for (const article of articles) {
+          const id = toId(article);
+          const data = await parseData({
+            id,
+            data: { id, ...article } as unknown as Record<string, unknown>,
+          });
+          const digest = generateDigest({
+            update: article.updatedAt,
+            create: article.publishedAt,
+          });
+          store.set({ id, data, digest });
+        }
+        logger.info(`Loaded ${articles.length} articles from cms-client`);
       },
     };
   }

@@ -1,6 +1,7 @@
-import { USE_CACHE, USE_MOCK } from "@lib/utils/env";
+import { USE_CACHE, USE_CMS_CLIENT, USE_MOCK } from "@lib/utils/env";
 import type { Loader } from "astro/loaders";
 import { getMockMeta } from "./__mock__/meta";
+import { fetchMetaFromCmsClient } from "./internals/cms-client";
 import { fetchMeta, hasUpdatedSince } from "./internals/remote";
 import { metaSchema } from "./types";
 
@@ -27,6 +28,27 @@ export function metaLoader(): Loader {
           create: meta.publishedAt,
         });
         store.set({ id: COMMON_DATA_ID, data, digest });
+      },
+    };
+  }
+
+  if (USE_CMS_CLIENT) {
+    return {
+      name: "meta-cms-client",
+      schema: metaSchema,
+      load: async ({ store, parseData, generateDigest, logger }) => {
+        const metadata = await fetchMetaFromCmsClient();
+        store.clear();
+        const data = await parseData({
+          id: COMMON_DATA_ID,
+          data: metadata as unknown as Record<string, unknown>,
+        });
+        const digest = generateDigest({
+          update: metadata.updatedAt,
+          create: metadata.publishedAt,
+        });
+        store.set({ id: COMMON_DATA_ID, data, digest });
+        logger.info("Loaded meta from cms-client");
       },
     };
   }
